@@ -1,21 +1,35 @@
 #!/bin/bash
 
+set -euo pipefail
+
 DOCKER_TAG=$(git rev-parse --short HEAD)
-DOCKER_REGISTRY=currency-converter
+DOCKER_IMAGE_NAME=currency-converter
+DOCKER_IMAGE="${DOCKER_IMAGE_NAME}:${DOCKER_TAG}"
+
+# KIND_CLUSTER_NAME="${KIND_CLUSTER_NAME:-kind}"
+KIND_CLUSTER_NAME="${KIND_CLUSTER_NAME:-dev}"
+K8S_CONTEXT="kind-${KIND_CLUSTER_NAME}"
 K8S_NAMESPACE=local-services
 K8S_DEPLOYMENT=currency-converter
-PORT=18880
-DOCKER_IMAGE_NAME=currency-converter
-if [ -f ${DOCKER_IMAGE_NAME}-${DOCKER_TAG}.tar ]
-then 
-	echo "build artifacts already exist. exiting"
-else
-  docker build --network host -t ${DOCKER_REGISTRY}:${DOCKER_TAG} .
-  docker save ${DOCKER_REGISTRY}:${DOCKER_TAG} -o ${DOCKER_IMAGE_NAME}-${DOCKER_TAG}.tar
-  sudo k3s ctr images import ${DOCKER_IMAGE_NAME}-${DOCKER_TAG}.tar
-fi
 
-kubectl set image deployment/${K8S_DEPLOYMENT} ${K8S_DEPLOYMENT}=${DOCKER_REGISTRY}:${DOCKER_TAG} -n ${K8S_NAMESPACE}
-kubectl rollout status deployment/${K8S_DEPLOYMENT} -n ${K8S_NAMESPACE}
-kubectl get pods -n local-services
+echo "Building image ${DOCKER_IMAGE}"
+docker build --network host -t "${DOCKER_IMAGE}" .
 
+echo "Loading image into kind cluster ${KIND_CLUSTER_NAME}"
+kind load docker-image "${DOCKER_IMAGE}" \
+  --name "${KIND_CLUSTER_NAME}"
+
+echo "Updating Kubernetes deployment"
+kubectl --context "${K8S_CONTEXT}" \
+  -n "${K8S_NAMESPACE}" \
+  set image "deployment/${K8S_DEPLOYMENT}" \
+  "${K8S_DEPLOYMENT}=${DOCKER_IMAGE}"
+
+echo "Waiting for rollout"
+kubectl --context "${K8S_CONTEXT}" \
+  -n "${K8S_NAMESPACE}" \
+  rollout status "deployment/${K8S_DEPLOYMENT}"
+
+kubectl --context "${K8S_CONTEXT}" \
+  -n "${K8S_NAMESPACE}" \
+  get pods
