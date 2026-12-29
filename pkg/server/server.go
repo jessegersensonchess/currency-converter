@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -84,7 +85,7 @@ func parseConvertPath(path string) (from, to string, qty float64, err error) {
 	}
 
 	qty, err = strconv.ParseFloat(parts[2], 64)
-	if err != nil {
+	if err != nil || math.IsNaN(qty) || math.IsInf(qty, 0) {
 		return "", "", 0, fmt.Errorf("invalid quantity")
 	}
 
